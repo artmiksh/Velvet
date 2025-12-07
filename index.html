@@ -1,0 +1,625 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Окно с Бархатными Занавесками</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 25%, #f093fb 50%, #feca57 75%, #ff6b6b 100%);
+            background-size: 400% 400%;
+            animation: gradientShift 20s ease infinite;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            overflow: hidden;
+        }
+        
+        @keyframes gradientShift {
+            0%, 100% { background-position: 0% 50%; }
+            50% { background-position: 100% 50%; }
+        }
+        
+        /* Облака */
+        .clouds {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 1;
+        }
+        
+        .cloud {
+            position: absolute;
+            background: rgba(255, 255, 255, 0.15);
+            border-radius: 100px;
+            animation: float 60s infinite linear;
+        }
+        
+        .cloud:nth-child(1) {
+            width: 200px;
+            height: 60px;
+            top: 10%;
+            left: -200px;
+            animation-duration: 50s;
+        }
+        
+        .cloud:nth-child(2) {
+            width: 300px;
+            height: 80px;
+            top: 30%;
+            left: -300px;
+            animation-duration: 70s;
+            animation-delay: 10s;
+        }
+        
+        .cloud:nth-child(3) {
+            width: 250px;
+            height: 70px;
+            top: 60%;
+            left: -250px;
+            animation-duration: 60s;
+            animation-delay: 20s;
+        }
+        
+        @keyframes float {
+            from { transform: translateX(0); }
+            to { transform: translateX(calc(100vw + 300px)); }
+        }
+        
+        .container {
+            position: relative;
+            z-index: 10;
+            text-align: center;
+        }
+        
+        .window-frame {
+            position: relative;
+            width: 900px;
+            height: 600px;
+            background: #ffffff;
+            border-radius: 20px;
+            box-shadow: 0 25px 60px rgba(0, 0, 0, 0.3), 0 10px 20px rgba(0, 0, 0, 0.15);
+            overflow: hidden;
+            margin: 0 auto 30px;
+        }
+        
+        #viewCanvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+        }
+        
+        #curtainCanvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 2;
+            cursor: grab;
+        }
+        
+        #curtainCanvas:active {
+            cursor: grabbing;
+        }
+        
+        .controls {
+            display: flex;
+            gap: 15px;
+            justify-content: center;
+            align-items: center;
+            flex-wrap: wrap;
+        }
+        
+        button {
+            padding: 14px 32px;
+            font-size: 16px;
+            font-weight: 600;
+            border: none;
+            border-radius: 12px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+        }
+        
+        #nextViewBtn {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+        }
+        
+        #nextViewBtn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(102, 126, 234, 0.4);
+        }
+        
+        #resetBtn {
+            background: white;
+            color: #333;
+        }
+        
+        #resetBtn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(0, 0, 0, 0.2);
+        }
+        
+        .view-info {
+            display: inline-block;
+            padding: 10px 20px;
+            background: rgba(255, 255, 255, 0.95);
+            border-radius: 20px;
+            font-size: 14px;
+            font-weight: 500;
+            color: #333;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+        }
+        
+        .hint {
+            margin-top: 20px;
+            color: white;
+            font-size: 14px;
+            text-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
+        }
+    </style>
+</head>
+<body>
+    <div class="clouds">
+        <div class="cloud"></div>
+        <div class="cloud"></div>
+        <div class="cloud"></div>
+    </div>
+    
+    <div class="container">
+        <div class="window-frame">
+            <canvas id="viewCanvas"></canvas>
+            <canvas id="curtainCanvas"></canvas>
+        </div>
+        
+        <div class="controls">
+            <button id="nextViewBtn">Дальше →</button>
+            <button id="resetBtn">Закрыть занавески</button>
+            <div class="view-info" id="viewInfo">Вид 1 из 2</div>
+        </div>
+        
+        <div class="hint">💡 Тяните занавески мышкой чтобы открыть и увидеть вид</div>
+    </div>
+
+    <script>
+        // ============ NOISE GENERATION FOR TEXTURE ============
+        function generatePerlinNoise(width, height, scale = 1) {
+            const canvas = document.createElement('canvas');
+            canvas.width = width;
+            canvas.height = height;
+            const ctx = canvas.getContext('2d');
+            
+            const imageData = ctx.createImageData(width, height);
+            const data = imageData.data;
+            
+            for (let i = 0; i < data.length; i += 4) {
+                const noise = Math.random() * 255;
+                data[i] = noise;
+                data[i + 1] = noise;
+                data[i + 2] = noise;
+                data[i + 3] = 255;
+            }
+            
+            ctx.putImageData(imageData, 0, 0);
+            return canvas;
+        }
+
+        // ============ VIEW CANVAS ============
+        const viewCanvas = document.getElementById('viewCanvas');
+        const viewCtx = viewCanvas.getContext('2d');
+        
+        viewCanvas.width = 900;
+        viewCanvas.height = 600;
+        
+        // Массив с вашими фотографиями
+        const views = [
+            'photo_2022-03-15_17-32-59.jpg',
+            'photo_2022-03-15_17-34-35.jpg'
+        ];
+        
+        let currentViewIndex = 0;
+        let currentViewImage = new Image();
+        
+        function drawView() {
+            if (currentViewImage.complete && currentViewImage.naturalWidth !== 0) {
+                // Рисуем изображение, заполняя весь canvas
+                viewCtx.drawImage(currentViewImage, 0, 0, viewCanvas.width, viewCanvas.height);
+            }
+        }
+        
+        function loadView(index) {
+            currentViewIndex = index % views.length;
+            const viewFile = views[currentViewIndex];
+            
+            currentViewImage = new Image();
+            currentViewImage.crossOrigin = 'anonymous';
+            
+            currentViewImage.onload = function() {
+                drawView();
+            };
+            
+            currentViewImage.onerror = function() {
+                console.log('Failed to load image:', viewFile);
+                // Попробовать следующее изображение
+                loadView(currentViewIndex + 1);
+            };
+            
+            currentViewImage.src = viewFile;
+            
+            document.getElementById('viewInfo').textContent = `Вид ${currentViewIndex + 1} из ${views.length}`;
+        }
+        
+        // ============ CURTAIN CANVAS (Verlet Physics) ============
+        const curtainCanvas = document.getElementById('curtainCanvas');
+        const ctx = curtainCanvas.getContext('2d');
+        
+        curtainCanvas.width = 900;
+        curtainCanvas.height = 600;
+        
+        // Создаем текстуру бархата
+        const velvetTexture = generatePerlinNoise(256, 256);
+        
+        class Point {
+            constructor(x, y, pinned = false) {
+                this.x = x;
+                this.y = y;
+                this.oldX = x;
+                this.oldY = y;
+                this.pinned = pinned;
+            }
+            
+            update(deltaTime) {
+                if (this.pinned) return;
+                
+                const velocityX = (this.x - this.oldX) * 0.99;
+                const velocityY = (this.y - this.oldY) * 0.99;
+                
+                this.oldX = this.x;
+                this.oldY = this.y;
+                
+                this.x += velocityX;
+                this.y += velocityY;
+                this.y += 0.5; // Гравитация
+            }
+            
+            constrain() {
+                if (this.pinned) return;
+                
+                if (this.x < 0) this.x = 0;
+                if (this.x > curtainCanvas.width) this.x = curtainCanvas.width;
+                if (this.y < 0) this.y = 0;
+                if (this.y > curtainCanvas.height) this.y = curtainCanvas.height;
+            }
+        }
+        
+        class Stick {
+            constructor(p1, p2) {
+                this.p1 = p1;
+                this.p2 = p2;
+                this.length = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+            }
+            
+            update() {
+                const dx = this.p2.x - this.p1.x;
+                const dy = this.p2.y - this.p1.y;
+                const distance = Math.sqrt(dx * dx + dy * dy);
+                const difference = this.length - distance;
+                const percent = difference / distance / 2;
+                
+                const offsetX = dx * percent;
+                const offsetY = dy * percent;
+                
+                if (!this.p1.pinned) {
+                    this.p1.x -= offsetX;
+                    this.p1.y -= offsetY;
+                }
+                if (!this.p2.pinned) {
+                    this.p2.x += offsetX;
+                    this.p2.y += offsetY;
+                }
+            }
+        }
+        
+        class Curtain {
+            constructor(startX, width, segments = 20, rows = 30) {
+                this.points = [];
+                this.sticks = [];
+                this.startX = startX;
+                this.width = width;
+                this.segments = segments;
+                this.rows = rows;
+                
+                const spacing = width / segments;
+                const rowHeight = curtainCanvas.height / rows;
+                
+                // Создание точек
+                for (let row = 0; row <= rows; row++) {
+                    for (let col = 0; col <= segments; col++) {
+                        const x = startX + col * spacing;
+                        const y = row * rowHeight;
+                        const pinned = row === 0;
+                        this.points.push(new Point(x, y, pinned));
+                    }
+                }
+                
+                // Горизонтальные связи
+                for (let row = 0; row <= rows; row++) {
+                    for (let col = 0; col < segments; col++) {
+                        const i = row * (segments + 1) + col;
+                        this.sticks.push(new Stick(this.points[i], this.points[i + 1]));
+                    }
+                }
+                
+                // Вертикальные связи
+                for (let row = 0; row < rows; row++) {
+                    for (let col = 0; col <= segments; col++) {
+                        const i = row * (segments + 1) + col;
+                        const j = (row + 1) * (segments + 1) + col;
+                        this.sticks.push(new Stick(this.points[i], this.points[j]));
+                    }
+                }
+                
+                // Диагональные связи для стабильности
+                for (let row = 0; row < rows; row++) {
+                    for (let col = 0; col < segments; col++) {
+                        const i = row * (segments + 1) + col;
+                        const j = (row + 1) * (segments + 1) + col + 1;
+                        this.sticks.push(new Stick(this.points[i], this.points[j]));
+                        
+                        const k = row * (segments + 1) + col + 1;
+                        const l = (row + 1) * (segments + 1) + col;
+                        this.sticks.push(new Stick(this.points[k], this.points[l]));
+                    }
+                }
+            }
+            
+            update() {
+                for (let point of this.points) {
+                    point.update();
+                }
+                
+                for (let i = 0; i < 3; i++) {
+                    for (let stick of this.sticks) {
+                        stick.update();
+                    }
+                }
+                
+                for (let point of this.points) {
+                    point.constrain();
+                }
+            }
+            
+            draw() {
+                // Рисуем занавеску с реалистичной бархатной текстурой
+                
+                // Рисуем прямоугольники между точками с глубоким цветом бархата
+                for (let row = 0; row < this.rows; row++) {
+                    for (let col = 0; col < this.segments; col++) {
+                        const i = row * (this.segments + 1) + col;
+                        const p1 = this.points[i];
+                        const p2 = this.points[i + 1];
+                        const p3 = this.points[i + this.segments + 2];
+                        const p4 = this.points[i + this.segments + 1];
+                        
+                        // Основной цвет бархата - глубокий темно-красный
+                        const baseR = 160;
+                        const baseG = 30;
+                        const baseB = 50;
+                        
+                        // Добавляем сложную вариацию для эффекта ворса
+                        const textureNoise = Math.sin(col * 0.3) * Math.cos(row * 0.2) * 25;
+                        const depthVariation = Math.sin(col * 0.7 + row * 0.5) * 35;
+                        const microTexture = (Math.random() - 0.5) * 30;
+                        
+                        const r = Math.max(100, Math.min(200, baseR + textureNoise + depthVariation + microTexture));
+                        const g = Math.max(0, Math.min(80, baseG + textureNoise * 0.5));
+                        const b = Math.max(30, Math.min(100, baseB + textureNoise));
+                        
+                        ctx.fillStyle = `rgb(${Math.round(r)}, ${Math.round(g)}, ${Math.round(b)})`;
+                        
+                        ctx.beginPath();
+                        ctx.moveTo(p1.x, p1.y);
+                        ctx.lineTo(p2.x, p2.y);
+                        ctx.lineTo(p3.x, p3.y);
+                        ctx.lineTo(p4.x, p4.y);
+                        ctx.closePath();
+                        ctx.fill();
+                    }
+                }
+                
+                // Добавляем реалистичные тени и блики для эффекта 3D
+                for (let row = 0; row < this.rows; row++) {
+                    for (let col = 0; col < this.segments; col++) {
+                        const i = row * (this.segments + 1) + col;
+                        const p1 = this.points[i];
+                        const p2 = this.points[i + 1];
+                        const p3 = this.points[i + this.segments + 2];
+                        const p4 = this.points[i + this.segments + 1];
+                        
+                        // Вычисляем нормаль для света
+                        const v1x = p2.x - p1.x;
+                        const v1y = p2.y - p1.y;
+                        const v2x = p4.x - p1.x;
+                        const v2y = p4.y - p1.y;
+                        
+                        const normal = v1x * v2y - v1y * v2x;
+                        const lightIntensity = Math.sin(col * 0.4 + row * 0.3) * 0.4;
+                        
+                        // Тени в складках
+                        if (normal > 0) {
+                            ctx.fillStyle = `rgba(0, 0, 0, ${0.15 - lightIntensity * 0.1})`;
+                        } else {
+                            ctx.fillStyle = `rgba(255, 255, 255, ${0.08 + lightIntensity * 0.08})`;
+                        }
+                        
+                        ctx.beginPath();
+                        ctx.moveTo(p1.x, p1.y);
+                        ctx.lineTo(p2.x, p2.y);
+                        ctx.lineTo(p3.x, p3.y);
+                        ctx.lineTo(p4.x, p4.y);
+                        ctx.closePath();
+                        ctx.fill();
+                    }
+                }
+                
+                // Вертикальные линии для создания эффекта складок ворса
+                for (let col = 0; col <= this.segments; col++) {
+                    for (let row = 0; row < this.rows; row++) {
+                        const i = row * (this.segments + 1) + col;
+                        const nextI = (row + 1) * (this.segments + 1) + col;
+                        
+                        const p = this.points[i];
+                        const pNext = this.points[nextI];
+                        
+                        // Блики ворса - реалистичный эффект света на бархате
+                        const highlight = Math.sin(col * 1.5 + row * 0.7) * 0.3 + 0.2;
+                        
+                        ctx.strokeStyle = `rgba(255, 255, 255, ${Math.max(0, highlight * 0.15)})`;
+                        ctx.lineWidth = 0.7;
+                        
+                        ctx.beginPath();
+                        ctx.moveTo(p.x, p.y);
+                        ctx.lineTo(pNext.x, pNext.y);
+                        ctx.stroke();
+                        
+                        // Тени для глубины
+                        ctx.strokeStyle = `rgba(0, 0, 0, ${Math.max(0, (0.5 - highlight) * 0.1)})`;
+                        ctx.lineWidth = 0.5;
+                        ctx.beginPath();
+                        ctx.moveTo(p.x + 1, p.y);
+                        ctx.lineTo(pNext.x + 1, pNext.y);
+                        ctx.stroke();
+                    }
+                }
+                
+                // Добавляем микротекстуру ворса
+                for (let row = 0; row < this.rows; row++) {
+                    for (let col = 0; col < this.segments; col++) {
+                        const i = row * (this.segments + 1) + col;
+                        const p = this.points[i];
+                        
+                        // Мелкие штрихи для эффекта ворса
+                        const velvetPattern = Math.sin(col * 2.5 + row * 1.8) * 0.5 + 0.5;
+                        
+                        ctx.strokeStyle = `rgba(0, 0, 0, ${velvetPattern * 0.08})`;
+                        ctx.lineWidth = 0.3;
+                        
+                        for (let k = 0; k < 2; k++) {
+                            const angle = col * 0.5 + k;
+                            const len = 3;
+                            ctx.beginPath();
+                            ctx.moveTo(p.x, p.y);
+                            ctx.lineTo(
+                                p.x + Math.cos(angle) * len,
+                                p.y + Math.sin(angle) * len
+                            );
+                            ctx.stroke();
+                        }
+                    }
+                }
+            }
+        }
+        
+        // Создаем две занавески
+        const leftCurtain = new Curtain(0, curtainCanvas.width / 2, 18, 35);
+        const rightCurtain = new Curtain(curtainCanvas.width / 2, curtainCanvas.width / 2, 18, 35);
+        
+        // Взаимодействие с мышью
+        let mouseDown = false;
+        let mouseX = 0;
+        let mouseY = 0;
+        let draggedPoint = null;
+        
+        curtainCanvas.addEventListener('mousedown', (e) => {
+            mouseDown = true;
+            const rect = curtainCanvas.getBoundingClientRect();
+            mouseX = e.clientX - rect.left;
+            mouseY = e.clientY - rect.top;
+            
+            // Найти ближайшую точку
+            let minDist = 50;
+            for (let curtain of [leftCurtain, rightCurtain]) {
+                for (let point of curtain.points) {
+                    if (!point.pinned) {
+                        const dist = Math.hypot(point.x - mouseX, point.y - mouseY);
+                        if (dist < minDist) {
+                            minDist = dist;
+                            draggedPoint = point;
+                        }
+                    }
+                }
+            }
+        });
+        
+        curtainCanvas.addEventListener('mousemove', (e) => {
+            const rect = curtainCanvas.getBoundingClientRect();
+            mouseX = e.clientX - rect.left;
+            mouseY = e.clientY - rect.top;
+            
+            if (mouseDown && draggedPoint) {
+                draggedPoint.x = mouseX;
+                draggedPoint.y = mouseY;
+            }
+        });
+        
+        curtainCanvas.addEventListener('mouseup', () => {
+            mouseDown = false;
+            draggedPoint = null;
+        });
+        
+        curtainCanvas.addEventListener('mouseleave', () => {
+            mouseDown = false;
+            draggedPoint = null;
+        });
+        
+        // Анимация
+        function animate() {
+            ctx.clearRect(0, 0, curtainCanvas.width, curtainCanvas.height);
+            
+            leftCurtain.update();
+            rightCurtain.update();
+            
+            leftCurtain.draw();
+            rightCurtain.draw();
+            
+            requestAnimationFrame(animate);
+        }
+        
+        // Кнопки управления
+        document.getElementById('nextViewBtn').addEventListener('click', () => {
+            loadView(currentViewIndex + 1);
+        });
+        
+        document.getElementById('resetBtn').addEventListener('click', () => {
+            // Пересоздаем занавески в начальное положение
+            const newLeftCurtain = new Curtain(0, curtainCanvas.width / 2, 18, 35);
+            const newRightCurtain = new Curtain(curtainCanvas.width / 2, curtainCanvas.width / 2, 18, 35);
+            
+            leftCurtain.points = newLeftCurtain.points;
+            leftCurtain.sticks = newLeftCurtain.sticks;
+            rightCurtain.points = newRightCurtain.points;
+            rightCurtain.sticks = newRightCurtain.sticks;
+        });
+        
+        // Инициализация
+        loadView(0);
+        animate();
+    </script>
+</body>
+</html>
